@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#f2f5f7;--ink:#14212b;--mute:#5b6b78;--card:#fff;--line:#d5dde3;--q:#14212b;--qt:#f2f5f7;--acc:#0f766e;--warn:#b45309}
+@media (prefers-color-scheme:dark){:root{--bg:#10171c;--ink:#e6edf1;--mute:#93a4b0;--card:#18222a;--line:#2a3944;--q:#2a3944;--qt:#e6edf1;--acc:#2dd4bf;--warn:#fbbf24}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:720px;margin:0 auto;padding:16px;display:flex;flex-direction:column;min-height:100vh}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0;font-weight:600}header p{margin:2px 0 0;color:var(--mute);font-size:14px}
+#timer{font:600 26px ui-monospace,Consolas,monospace;color:var(--acc)}#timer.low{color:var(--warn)}
+#chat{flex:1;padding:16px 0;display:flex;flex-direction:column;gap:12px}
+.m{max-width:85%;padding:10px 14px;border-radius:12px;white-space:pre-wrap;word-wrap:break-word}
+.q{background:var(--q);color:var(--qt);align-self:flex-start}.a{background:var(--card);border:1px solid var(--line);align-self:flex-end}
+.note{color:var(--mute);font-size:14px;align-self:center}
+#bar{position:sticky;bottom:0;background:var(--bg);padding-top:8px}
+textarea{width:100%;height:110px;resize:vertical;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:15px/1.5 ui-monospace,Consolas,monospace}
+textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.row{display:flex;gap:8px;margin-top:8px;align-items:center}.row span{flex:1;color:var(--mute);font-size:13px}
+button{font:inherit;font-weight:600;padding:9px 18px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+#send{background:var(--acc);border-color:var(--acc);color:#04201d}button:disabled{opacity:.5;cursor:wait}
+#res{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}#res .s{font-size:44px;font-weight:700;color:var(--acc)}
+#res h3{margin:16px 0 4px;font-size:15px}#res ul{margin:0;padding-left:20px}.err{color:#dc2626;font-size:14px}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <header><div><h1>Mock interview</h1><p id="topics">Loading your interview...</p></div><div id="timer">--:--</div></header>
+  <div id="chat"></div>
+  <div id="res" hidden></div>
+  <div id="bar" hidden>
+    <textarea id="ans" placeholder="Type your answer. Code is fine. Ctrl+Enter sends."></textarea>
+    <div class="row"><span id="msg"></span><button id="end">End interview</button><button id="send">Send answer</button></div>
+  </div>
+</main>
+<script>
+var $ = function (i) { return document.getElementById(i); }, endsAt = 0, tick = null, over = false;
+function bubble(cls, text) { var d = document.createElement('div'); d.className = 'm ' + cls; d.textContent = text; $('chat').appendChild(d); window.scrollTo(0, document.body.scrollHeight); }
+function err(e) { $('msg').innerHTML = ''; var s = document.createElement('span'); s.className = 'err'; s.textContent = (e && e.message) || String(e); $('msg').appendChild(s); busy(false); }
+function busy(b) { $('send').disabled = b; $('end').disabled = b; $('ans').disabled = b; if (!b) $('ans').focus(); }
+function list(t, a) { return a && a.length ? '<h3>' + t + '</h3><ul>' + a.map(function (x) { return '<li>' + x.replace(/</g, '&lt;') + '</li>'; }).join('') + '</ul>' : ''; }
+function finish(r) {
+  clearInterval(tick); $('bar').hidden = true; $('timer').textContent = 'Done';
+  $('res').hidden = false;
+  $('res').innerHTML = '<div class="s">' + r.score + '/10</div><p>Saved to your sheet. A result email is on its way.</p>' +
+    list('Strengths', r.strengths) + list('Weak areas', r.weak) + list('Revise next', r.revise);
+}
+function clock() {
+  var s = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
+  $('timer').textContent = ('0' + Math.floor(s / 60)).slice(-2) + ':' + ('0' + (s % 60)).slice(-2);
+  $('timer').className = s < 120 ? 'low' : '';
+  if (!s && !over) { over = true; $('msg').textContent = 'Time is up. Scoring...'; busy(true); google.script.run.withSuccessHandler(function (r) { finish(r.result); }).withFailureHandler(err).endInterview(); }
+}
+function send() {
+  var t = $('ans').value.trim(); if (!t) { $('msg').innerHTML = '<span class="err">Type an answer first.</span>'; return; }
+  bubble('a', t); $('ans').value = ''; $('msg').textContent = 'Interviewer is thinking...'; busy(true);
+  google.script.run.withSuccessHandler(function (r) {
+    if (r.done) { finish(r.result); return; }
+    bubble('q', r.question); $('msg').textContent = ''; busy(false);
+  }).withFailureHandler(err).submitAnswer(t);
+}
+$('send').onclick = send;
+$('ans').onkeydown = function (e) { if (e.ctrlKey && e.key === 'Enter') send(); };
+$('end').onclick = function () {
+  if (!confirm('End now and get your score?')) return;
+  $('msg').textContent = 'Scoring...'; busy(true);
+  google.script.run.withSuccessHandler(function (r) { finish(r.result); }).withFailureHandler(err).endInterview();
+};
+google.script.run.withSuccessHandler(function (s) {
+  $('topics').textContent = 'Today: ' + s.topics;
+  if (s.done) { $('chat').innerHTML = '<div class="note">Today\'s interview is already finished.</div>'; finish(s.result); return; }
+  s.history.forEach(function (m) { bubble(m.role === 'model' ? 'q' : 'a', m.text); });
+  endsAt = s.endsAt; $('bar').hidden = false; clock(); tick = setInterval(clock, 1000); $('ans').focus();
+}).withFailureHandler(function (e) { $('topics').textContent = 'Could not start'; $('chat').innerHTML = '<div class="note err">' + ((e && e.message) || e) + '</div>'; }).startInterview();
+</script>
+</body>
+</html>
