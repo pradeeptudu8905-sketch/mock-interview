@@ -1,80 +1,81 @@
 <!DOCTYPE html>
-<html>
-<head>
-<base target="_top">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Voice mock interview</title>
 <style>
-:root{--bg:#f2f5f7;--ink:#14212b;--mute:#5b6b78;--card:#fff;--line:#d5dde3;--q:#14212b;--qt:#f2f5f7;--acc:#0f766e;--warn:#b45309}
-@media (prefers-color-scheme:dark){:root{--bg:#10171c;--ink:#e6edf1;--mute:#93a4b0;--card:#18222a;--line:#2a3944;--q:#2a3944;--qt:#e6edf1;--acc:#2dd4bf;--warn:#fbbf24}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:720px;margin:0 auto;padding:16px;display:flex;flex-direction:column;min-height:100vh}
-header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line)}
-h1{font-size:18px;margin:0;font-weight:600}header p{margin:2px 0 0;color:var(--mute);font-size:14px}
-#timer{font:600 26px ui-monospace,Consolas,monospace;color:var(--acc)}#timer.low{color:var(--warn)}
-#chat{flex:1;padding:16px 0;display:flex;flex-direction:column;gap:12px}
-.m{max-width:85%;padding:10px 14px;border-radius:12px;white-space:pre-wrap;word-wrap:break-word}
-.q{background:var(--q);color:var(--qt);align-self:flex-start}.a{background:var(--card);border:1px solid var(--line);align-self:flex-end}
-.note{color:var(--mute);font-size:14px;align-self:center}
-#bar{position:sticky;bottom:0;background:var(--bg);padding-top:8px}
-textarea{width:100%;height:110px;resize:vertical;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:15px/1.5 ui-monospace,Consolas,monospace}
-textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
-.row{display:flex;gap:8px;margin-top:8px;align-items:center}.row span{flex:1;color:var(--mute);font-size:13px}
-button{font:inherit;font-weight:600;padding:9px 18px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
-#send{background:var(--acc);border-color:var(--acc);color:#04201d}button:disabled{opacity:.5;cursor:wait}
-#res{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}#res .s{font-size:44px;font-weight:700;color:var(--acc)}
-#res h3{margin:16px 0 4px;font-size:15px}#res ul{margin:0;padding-left:20px}.err{color:#dc2626;font-size:14px}[hidden]{display:none!important}
-</style>
-</head>
-<body>
-<main>
-  <header><div><h1>Mock interview</h1><p id="topics">Loading your interview...</p></div><div id="timer">--:--</div></header>
-  <div id="chat"></div>
-  <div id="res" hidden></div>
-  <div id="bar" hidden>
-    <textarea id="ans" placeholder="Type your answer. Code is fine. Ctrl+Enter sends."></textarea>
-    <div class="row"><span id="msg"></span><button id="end">End interview</button><button id="send">Send answer</button></div>
-  </div>
-</main>
+:root{--bg:#f2f5f7;--ink:#14212b;--mute:#5b6b78;--card:#fff;--line:#d5dde3;--acc:#0f766e}
+@media(prefers-color-scheme:dark){:root{--bg:#10171c;--ink:#e6edf1;--mute:#93a4b0;--card:#18222a;--line:#2a3944;--acc:#2dd4bf}}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}main{max-width:640px;margin:0 auto;padding:20px}
+h1{font-size:20px;margin:0}#timer{font:600 40px ui-monospace,monospace;color:var(--acc);margin:12px 0}
+input,button{font:inherit;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);width:100%;margin:4px 0}
+button{font-weight:600;cursor:pointer;width:auto}#start{background:var(--acc);border-color:var(--acc);color:#04201d;padding:16px 32px;font-size:18px}
+#log p{margin:8px 0;padding:8px 12px;border-radius:10px;background:var(--card);border:1px solid var(--line)}#log .me{margin-left:24px}
+#status{color:var(--mute)}#res{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}[hidden]{display:none!important}
+</style></head><body><main>
+<h1>Voice mock interview</h1><p id="topics"></p><div id="timer">15:00</div>
+<div id="setup" hidden><p>One-time setup on this phone:</p>
+<input id="key" type="password" placeholder="Gemini API key"><input id="secret" type="password" placeholder="Secret passphrase">
+<input id="model" placeholder="Live model name"><button id="saveCfg">Save on this phone</button></div>
+<button id="start">Start interview</button> <button id="end" hidden>End interview</button> <button id="retry" hidden>Retry save</button>
+<p id="status">Use headphones. Tap Start, then just talk.</p><div id="log"></div><div id="res" hidden></div></main>
 <script>
-var $ = function (i) { return document.getElementById(i); }, endsAt = 0, tick = null, over = false;
-function bubble(cls, text) { var d = document.createElement('div'); d.className = 'm ' + cls; d.textContent = text; $('chat').appendChild(d); window.scrollTo(0, document.body.scrollHeight); }
-function err(e) { $('msg').innerHTML = ''; var s = document.createElement('span'); s.className = 'err'; s.textContent = (e && e.message) || String(e); $('msg').appendChild(s); busy(false); }
-function busy(b) { $('send').disabled = b; $('end').disabled = b; $('ans').disabled = b; if (!b) $('ans').focus(); }
-function list(t, a) { return a && a.length ? '<h3>' + t + '</h3><ul>' + a.map(function (x) { return '<li>' + x.replace(/</g, '&lt;') + '</li>'; }).join('') + '</ul>' : ''; }
-function finish(r) {
-  clearInterval(tick); $('bar').hidden = true; $('timer').textContent = 'Done';
-  $('res').hidden = false;
-  $('res').innerHTML = '<div class="s">' + r.score + '/10</div><p>Saved to your sheet. A result email is on its way.</p>' +
-    list('Strengths', r.strengths) + list('Weak areas', r.weak) + list('Revise next', r.revise);
-}
-function clock() {
-  var s = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
-  $('timer').textContent = ('0' + Math.floor(s / 60)).slice(-2) + ':' + ('0' + (s % 60)).slice(-2);
-  $('timer').className = s < 120 ? 'low' : '';
-  if (!s && !over) { over = true; $('msg').textContent = 'Time is up. Scoring...'; busy(true); google.script.run.withSuccessHandler(function (r) { finish(r.result); }).withFailureHandler(err).endInterview(); }
-}
-function send() {
-  var t = $('ans').value.trim(); if (!t) { $('msg').innerHTML = '<span class="err">Type an answer first.</span>'; return; }
-  bubble('a', t); $('ans').value = ''; $('msg').textContent = 'Interviewer is thinking...'; busy(true);
-  google.script.run.withSuccessHandler(function (r) {
-    if (r.done) { finish(r.result); return; }
-    bubble('q', r.question); $('msg').textContent = ''; busy(false);
-  }).withFailureHandler(err).submitAnswer(t);
-}
-$('send').onclick = send;
-$('ans').onkeydown = function (e) { if (e.ctrlKey && e.key === 'Enter') send(); };
-$('end').onclick = function () {
-  if (!confirm('End now and get your score?')) return;
-  $('msg').textContent = 'Scoring...'; busy(true);
-  google.script.run.withSuccessHandler(function (r) { finish(r.result); }).withFailureHandler(err).endInterview();
-};
-google.script.run.withSuccessHandler(function (s) {
-  $('topics').textContent = 'Today: ' + s.topics;
-  if (s.done) { $('chat').innerHTML = '<div class="note">Today\'s interview is already finished.</div>'; finish(s.result); return; }
-  s.history.forEach(function (m) { bubble(m.role === 'model' ? 'q' : 'a', m.text); });
-  endsAt = s.endsAt; $('bar').hidden = false; clock(); tick = setInterval(clock, 1000); $('ans').focus();
-}).withFailureHandler(function (e) { $('topics').textContent = 'Could not start'; $('chat').innerHTML = '<div class="note err">' + ((e && e.message) || e) + '</div>'; }).startInterview();
-</script>
-</body>
-</html>
+var $=function(i){return document.getElementById(i)},Q=new URLSearchParams(location.search),LS=localStorage;
+if(Q.get('api'))LS.mi_api=Q.get('api');
+var topics=Q.get('topics')||'SQL, Python, Behavioral',date=Q.get('d')||'';
+var cfg=function(k){return LS['mi_'+k]||''};
+var ws,micCtx,outCtx,stream,proc,nextT=0,srcs=[],endsAt=0,tick,finished=false,wrapped=false,result=null,tr='',lastWho='',lastEl=null;
+$('topics').textContent='Today: '+topics;
+function status(t){$('status').textContent=t}
+if(!cfg('key')||!cfg('secret')){$('setup').hidden=false;$('model').value=cfg('model')||'gemini-3.8-live'}
+$('saveCfg').onclick=function(){LS.mi_key=$('key').value.trim();LS.mi_secret=$('secret').value.trim();LS.mi_model=$('model').value.trim();$('setup').hidden=true;status('Saved. Tap Start.')};
+var TOOL={functionDeclarations:[{name:'finish_interview',description:'Call once when the interview is over to record the result.',parameters:{type:'OBJECT',properties:{score:{type:'NUMBER'},strengths:{type:'ARRAY',items:{type:'STRING'}},weak_areas:{type:'ARRAY',items:{type:'STRING'}},revise:{type:'ARRAY',items:{type:'STRING'}},summary:{type:'STRING'}},required:['score','weak_areas']}}]};
+function prompt(){return 'You are a strict but friendly technical interviewer running a spoken 15-minute mock interview for a final-year Electronics and Communication Engineering student preparing for campus placements in embedded systems and data analytics roles. Today\'s topics: '+topics+'. Speak naturally and keep each turn under 25 seconds. Ask ONE question at a time, react in one short line, then follow up or move on; mix easy, medium and hard. For Resume ask about my projects; for Behavioral use STAR-style questions. Voice commands: if I say repeat, repeat the question; skip, move on; end or stop, finish now. After about 9 questions, or when told time is up, give a short spoken verdict, then call finish_interview with score (0-10), strengths, weak_areas, revise and summary.'}
+function b64(buf){var s='',b=new Uint8Array(buf);for(var i=0;i<b.length;i+=8192)s+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return btoa(s)}
+function unb64(s){var a=atob(s),u=new Uint8Array(a.length);for(var i=0;i<a.length;i++)u[i]=a.charCodeAt(i);return u.buffer}
+function send(o){if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))}
+function play(b){var p=new Int16Array(b),f=new Float32Array(p.length);for(var i=0;i<p.length;i++)f[i]=p[i]/32768;
+ var ab=outCtx.createBuffer(1,f.length,24000);ab.copyToChannel(f,0);var s=outCtx.createBufferSource();s.buffer=ab;s.connect(outCtx.destination);
+ nextT=Math.max(nextT,outCtx.currentTime);s.start(nextT);nextT+=ab.duration;srcs.push(s);s.onended=function(){srcs=srcs.filter(function(x){return x!==s})}}
+function flush(){srcs.forEach(function(s){try{s.stop()}catch(e){}});srcs=[];nextT=0}
+function cap(who,t){if(who!==lastWho){lastEl=document.createElement('p');lastEl.className=who;lastEl.textContent=who=='me'?'You: ':'Interviewer: ';$('log').appendChild(lastEl);lastWho=who;tr+='\n'+lastEl.textContent}
+ lastEl.textContent+=t;tr+=t;window.scrollTo(0,document.body.scrollHeight)}
+function startMic(){var src=micCtx.createMediaStreamSource(stream),p=micCtx.createScriptProcessor(4096,1,1);
+ p.onaudioprocess=function(e){if(finished)return;var f=e.inputBuffer.getChannelData(0),o=new Int16Array(f.length);
+ for(var i=0;i<f.length;i++){var v=Math.max(-1,Math.min(1,f[i]));o[i]=v<0?v*32768:v*32767}
+ send({realtimeInput:{audio:{data:b64(o.buffer),mimeType:'audio/pcm;rate=16000'}}})};src.connect(p);p.connect(micCtx.destination);proc=p}
+function wrap(why){if(wrapped||finished)return;wrapped=true;send({realtimeInput:{text:why+' Give your short spoken verdict now, then call finish_interview.'}})}
+function clock(){var s=Math.max(0,Math.round((endsAt-Date.now())/1000));$('timer').textContent=('0'+Math.floor(s/60)).slice(-2)+':'+('0'+s%60).slice(-2);if(!s)wrap('Time is up.')}
+$('end').onclick=function(){wrap('The candidate wants to end now.')};
+async function onMsg(ev){
+ var m=JSON.parse(typeof ev.data==='string'?ev.data:await ev.data.text());
+ if(m.setupComplete){startMic();endsAt=Date.now()+15*60000;tick=setInterval(clock,1000);status('Listening. Just talk.');send({realtimeInput:{text:'Begin the interview now.'}})}
+ var c=m.serverContent;
+ if(c){if(c.interrupted)flush();
+  if(c.modelTurn)c.modelTurn.parts.forEach(function(p){if(p.inlineData&&p.inlineData.data)play(unb64(p.inlineData.data))});
+  if(c.inputTranscription)cap('me',c.inputTranscription.text||'');
+  if(c.outputTranscription)cap('ai',c.outputTranscription.text||'')}
+ if(m.toolCall)m.toolCall.functionCalls.forEach(function(f){if(f.name==='finish_interview'){
+  send({toolResponse:{functionResponses:[{id:f.id,name:f.name,response:{result:'saved'}}]}});finish(f.args||{})}})}
+function esc(s){return String(s).replace(/</g,'&lt;')}
+function finish(a){if(finished)return;finished=true;clearInterval(tick);$('end').hidden=true;
+ stream.getTracks().forEach(function(t){t.stop()});try{proc.disconnect()}catch(e){}
+ setTimeout(function(){try{ws.close()}catch(e){}},1500);
+ result={score:a.score,strengths:a.strengths||[],weak:a.weak_areas||[],revise:a.revise||[],summary:a.summary||''};
+ var l=function(t,x){return x.length?'<h3>'+t+'</h3><ul>'+x.map(function(i){return'<li>'+esc(i)+'</li>'}).join('')+'</ul>':''};
+ $('res').hidden=false;$('res').innerHTML='<h2>'+esc(result.score)+'/10</h2><p>'+esc(result.summary)+'</p>'+l('Strengths',result.strengths)+l('Weak areas',result.weak)+l('Revise next',result.revise);save()}
+function save(){if(!cfg('api')){status('Not saved: open this page from the email link.');return}
+ status('Saving to your sheet...');$('retry').hidden=true;
+ fetch(cfg('api'),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({secret:cfg('secret'),date:date,score:result.score,strengths:result.strengths,weak:result.weak,revise:result.revise,summary:result.summary,transcript:tr})})
+ .then(function(r){return r.json()}).then(function(j){status(j.ok?'Saved. Result email sent.':'Save failed: '+j.error);if(!j.ok)$('retry').hidden=false})
+ .catch(function(){status('Save failed. Check your connection.');$('retry').hidden=false})}
+$('retry').onclick=save;
+$('start').onclick=async function(){
+ var key=cfg('key'),model=cfg('model')||'gemini-3.8-live';if(!key){status('Save your key first.');return}
+ $('start').hidden=true;$('end').hidden=false;status('Connecting...');
+ try{stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}})}
+ catch(e){status('Microphone blocked. Allow it in the browser and reload.');$('start').hidden=false;$('end').hidden=true;return}
+ var AC=window.AudioContext||window.webkitAudioContext;outCtx=new AC({sampleRate:24000});micCtx=new AC({sampleRate:16000});
+ try{navigator.wakeLock&&navigator.wakeLock.request('screen')}catch(e){}
+ ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(key));
+ ws.onopen=function(){send({setup:{model:'models/'+model,responseModalities:['AUDIO'],systemInstruction:{parts:[{text:prompt()}]},inputAudioTranscription:{},outputAudioTranscription:{},tools:[TOOL]}})};
+ ws.onmessage=onMsg;ws.onerror=function(){status('Connection error.')};
+ ws.onclose=function(e){if(!finished){status('Closed: '+e.code+' '+(e.reason||''));$('start').hidden=false;$('end').hidden=true}}};
+</script></body></html>
